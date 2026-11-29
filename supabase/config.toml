@@ -1,0 +1,17 @@
+# Supabase CLI config for Butterflies.
+# The CLI fills in the rest when you run `supabase init` / `supabase link`.
+
+[functions.extract]
+verify_jwt = true
+
+[functions.draft]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true
+
+[functions.locate]
+verify_jwt = true
+
+[functions.suggest]
+verify_jwt = true

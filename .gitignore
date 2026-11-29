@@ -1,0 +1,8 @@
+build/
+.dart_tool/
+.packages
+.flutter-plugins*
+env.json
+ios/
+android/
+*.p8

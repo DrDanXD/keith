@@ -1,0 +1,80 @@
+name: iOS build and TestFlight
+
+on:
+  push:
+    branches: [butterflies-ios]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create iOS project
+        run: |
+          mkdir -p logs
+          flutter --version | tee logs/00-flutter-version.txt
+          flutter create --org com.drdanxd --project-name butterflies --platforms ios . 2>&1 | tail -20 | tee logs/01-create.txt
+          python3 tool/patch_platforms.py 2>&1 | tee logs/02-patch.txt
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" ios/Runner/Info.plist || true
+          flutter pub get 2>&1 | tail -40 | tee logs/03-pub-get.txt
+
+      - name: Analyze
+        run: |
+          set +e
+          flutter analyze --no-fatal-infos --no-fatal-warnings > logs/04-analyze.txt 2>&1
+          echo "exit=$?" >> logs/04-analyze.txt
+          cat logs/04-analyze.txt
+          grep -q "error •" logs/04-analyze.txt && exit 1 || exit 0
+
+      - name: Build iOS (no signing)
+        run: |
+          set -o pipefail
+          flutter build ios --release --no-codesign --build-number=$BUILD_NUMBER 2>&1 | tee logs/05-build.txt | tail -80
+
+      - name: Archive and upload to TestFlight
+        if: env.ASC_KEY_ID != '' && env.ASC_ISSUER_ID != '' && env.ASC_KEY_P8 != '' && env.APPLE_TEAM_ID != ''
+        run: |
+          set -o pipefail
+          KEY="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s' "$ASC_KEY_P8" > "$KEY"
+          sed -i '' "s/TEAM_ID_HERE/$APPLE_TEAM_ID/" ci/ExportOptions.plist
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $KEY -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Runner.xcarchive" archive \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic $AUTH 2>&1 | tee logs/06-archive.txt | tail -60
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -exportOptionsPlist ci/ExportOptions.plist -exportPath "$RUNNER_TEMP/export" $AUTH 2>&1 | tee logs/07-upload.txt | tail -60
+          echo "Uploaded build $BUILD_NUMBER to App Store Connect" | tee -a logs/07-upload.txt
+
+      - name: Note missing TestFlight secrets
+        if: env.ASC_KEY_ID == '' || env.ASC_ISSUER_ID == '' || env.ASC_KEY_P8 == '' || env.APPLE_TEAM_ID == ''
+        run: echo "Compile check only. Add ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 and APPLE_TEAM_ID secrets to upload to TestFlight." | tee logs/06-skipped.txt
+
+      - name: Save logs to ci-logs branch
+        if: always()
+        run: |
+          cd logs
+          echo "run ${{ github.run_number }} ${{ job.status }} $(date -u)" > STATUS.txt
+          for f in *.txt; do tail -c 60000 "$f" > "$f.tmp" && mv "$f.tmp" "$f"; done
+          git init -q -b ci-logs
+          git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -qm "logs run ${{ github.run_number }} [skip ci]"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-logs
