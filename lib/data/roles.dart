@@ -56,7 +56,7 @@ const roles = <Role>[
       'Bring good people to their table, event or restaurant. Connectors love connectors.'),
 ];
 
-const roleLabels = <String, String>{
+final roleLabels = <String, String>{
   for (final r in roles) r.id: r.label,
   'peer': 'Students & peers',
 };

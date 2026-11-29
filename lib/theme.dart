@@ -32,12 +32,13 @@ ThemeData buildTheme() {
       error: Glow.danger,
     ),
   );
-  TextTheme text;
+  String? family;
   try {
-    text = GoogleFonts.getTextTheme('Onest', base.textTheme);
+    family = GoogleFonts.getFont('Onest').fontFamily;
   } catch (_) {
-    text = GoogleFonts.interTextTheme(base.textTheme); // fallback if Onest is missing
+    family = GoogleFonts.getFont('Inter').fontFamily; // fallback if Onest is missing
   }
+  final TextTheme text = base.textTheme.apply(fontFamily: family);
   return base.copyWith(
     textTheme: text.apply(bodyColor: Glow.ink, displayColor: Glow.ink),
     appBarTheme: const AppBarTheme(backgroundColor: Glow.bg, elevation: 0, scrolledUnderElevation: 0),
