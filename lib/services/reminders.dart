@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart' hide Person;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
@@ -20,9 +21,22 @@ class Reminders {
   static const _kMorningH = 'morning_h', _kMorningM = 'morning_m';
   static const _kEveningH = 'evening_h', _kEveningM = 'evening_m';
   static const _kOn = 'reminders_on';
+  static const _kWeekly = 'log_weekly';
 
   int morningH = 9, morningM = 0, eveningH = 21, eveningM = 30;
   bool on = true;
+
+  /// false: ask every evening who you met. true: ask once, Sunday evening, for the whole week.
+  bool weekly = false;
+
+  /// Which tab to open after a notification tap. 1 = Today, 2 = Talk.
+  static final openTab = ValueNotifier<int?>(null);
+
+  static void _onTap(NotificationResponse r) {
+    final p = r.payload;
+    if (p == 'talk') openTab.value = 2;
+    if (p == 'today') openTab.value = 1;
+  }
 
   Future<void> init() async {
     if (_ready) return;
@@ -33,6 +47,7 @@ class Reminders {
     eveningH = prefs.getInt(_kEveningH) ?? 21;
     eveningM = prefs.getInt(_kEveningM) ?? 30;
     on = prefs.getBool(_kOn) ?? true;
+    weekly = prefs.getBool(_kWeekly) ?? false;
     try {
       await _plugin.initialize(
         settings: const InitializationSettings(
@@ -43,8 +58,13 @@ class Reminders {
             requestSoundPermission: false,
           ),
         ),
+        onDidReceiveNotificationResponse: _onTap,
       );
       _ready = true;
+      // App opened by tapping a notification while it was closed.
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      final r = launch?.notificationResponse;
+      if ((launch?.didNotificationLaunchApp ?? false) && r != null) _onTap(r);
     } catch (_) {
       _ready = false;
     }
@@ -58,13 +78,14 @@ class Reminders {
     return (a ?? true) && (b ?? true);
   }
 
-  Future<void> saveTimes({int? mh, int? mm, int? eh, int? em, bool? enabled}) async {
+  Future<void> saveTimes({int? mh, int? mm, int? eh, int? em, bool? enabled, bool? weeklyLog}) async {
     final prefs = await SharedPreferences.getInstance();
     if (mh != null) await prefs.setInt(_kMorningH, morningH = mh);
     if (mm != null) await prefs.setInt(_kMorningM, morningM = mm);
     if (eh != null) await prefs.setInt(_kEveningH, eveningH = eh);
     if (em != null) await prefs.setInt(_kEveningM, eveningM = em);
     if (enabled != null) await prefs.setBool(_kOn, on = enabled);
+    if (weeklyLog != null) await prefs.setBool(_kWeekly, weekly = weeklyLog);
   }
 
   static const _details = NotificationDetails(
@@ -92,21 +113,25 @@ class Reminders {
         if (morning.isAfter(now)) {
           final body = _morningText(people, day);
           if (body != null) {
-            await _schedule(id: 100 + i, at: morning, title: 'Butterflies', body: body);
+            await _schedule(id: 100 + i, at: morning, title: 'Ping these today', body: body, payload: 'today');
           }
         }
 
-        // Evening: log who you met. Sundays: the weekly review (ch. 20).
+        // Evening: record the good souls you met. Daily, or once a week on Sunday.
+        // Sundays also carry the weekly review (Never Eat Alone, ch. 20).
         final evening = DateTime(day.year, day.month, day.day, eveningH, eveningM);
-        if (evening.isAfter(now)) {
-          final sunday = day.weekday == DateTime.sunday;
+        final sunday = day.weekday == DateTime.sunday;
+        if (evening.isAfter(now) && (!weekly || sunday)) {
           await _schedule(
             id: 200 + i,
             at: evening,
-            title: sunday ? 'Sunday review' : 'Who did you meet today?',
-            body: sunday
-                ? 'Five minutes. See who went cold and pick who to call this week.'
-                : 'Tap and talk for a minute. Butterflies will sort it.',
+            title: weekly
+                ? 'Good souls you met this week?'
+                : (sunday ? 'Good souls today? Then your Sunday review' : 'Met a good soul today?'),
+            body: weekly
+                ? 'Tap and talk for two minutes about everyone you met. Butterflies sorts it and tells you who to ping.'
+                : 'Tap and record them. Butterflies sorts it and reminds you to ping them.',
+            payload: 'talk',
           );
         }
       }
@@ -115,7 +140,7 @@ class Reminders {
     }
   }
 
-  Future<void> _schedule({required int id, required DateTime at, required String title, required String body}) {
+  Future<void> _schedule({required int id, required DateTime at, required String title, required String body, String? payload}) {
     // Converting the local time to a UTC instant means we never need the
     // phone's time zone name. The notification fires at that local time.
     return _plugin.zonedSchedule(
@@ -125,6 +150,7 @@ class Reminders {
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       title: title,
       body: body,
+      payload: payload,
     );
   }
 
@@ -162,8 +188,9 @@ class Reminders {
     await _plugin.show(
       id: 1,
       title: 'Butterflies',
-      body: 'Reminders work. See you tomorrow morning.',
+      body: 'Met a good soul today? Tap to record them.',
       notificationDetails: _details,
+      payload: 'talk',
     );
   }
 }

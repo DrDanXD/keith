@@ -48,6 +48,8 @@ class Store extends ChangeNotifier {
           aboutMe = demoAbout;
           _demoLoaded = true;
         }
+        // Demo still gets real reminders, so you can see how they feel.
+        await Reminders.instance.reschedule(people);
         loading = false;
         notifyListeners();
         return;

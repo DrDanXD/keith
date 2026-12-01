@@ -127,7 +127,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 4), child: Label('Reminders')),
             SwitchListTile(
               activeThumbColor: Glow.gold,
-              title: const Text('Daily reminders'),
+              title: const Text('Reminders'),
               value: _r.on,
               onChanged: (v) async {
                 await _r.saveTimes(enabled: v);
@@ -140,8 +140,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
               trailing: Text(_fmt(_r.morningH, _r.morningM), style: const TextStyle(color: Glow.gold)),
               onTap: () => _pick(true),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Row(children: [
+                const Expanded(child: Text('Ask me about good souls I met')),
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Daily')),
+                    ButtonSegment(value: true, label: Text('Weekly')),
+                  ],
+                  selected: {_r.weekly},
+                  onSelectionChanged: (s) async {
+                    await _r.saveTimes(weeklyLog: s.first);
+                    await _r.reschedule(Store.instance.people);
+                    setState(() {});
+                  },
+                ),
+              ]),
+            ),
             ListTile(
-              title: const Text('Evening: who did you meet?'),
+              title: Text(_r.weekly ? 'Sunday evening: who did you meet this week?' : 'Evening: who did you meet today?'),
               trailing: Text(_fmt(_r.eveningH, _r.eveningM), style: const TextStyle(color: Glow.gold)),
               onTap: () => _pick(false),
             ),

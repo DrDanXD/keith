@@ -28,11 +28,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     Store.instance.load();
     Reminders.instance.askPermission();
+    Reminders.openTab.addListener(_fromNotification);
+    _fromNotification();
+  }
+
+  void _fromNotification() {
+    final t = Reminders.openTab.value;
+    if (t == null) return;
+    Reminders.openTab.value = null;
+    if (mounted) setState(() => _tab = t);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    Reminders.openTab.removeListener(_fromNotification);
     super.dispose();
   }
 
