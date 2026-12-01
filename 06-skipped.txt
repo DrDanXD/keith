@@ -1,0 +1,1 @@
+Compile check only. Add ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 and APPLE_TEAM_ID secrets to upload to TestFlight.

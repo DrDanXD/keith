@@ -1,0 +1,4 @@
+Patched: iOS permissions, iOS 14 in Podfile, iOS foreground notifications
+Note: missing android/app/src/main/AndroidManifest.xml (did flutter create run?)
+Note: missing android/app/build.gradle (did flutter create run?)
+Note: missing android/settings.gradle.kts (did flutter create run?)
